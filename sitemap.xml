@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url><loc>https://dr-nita-patel.vercel.app/</loc><priority>1.0</priority></url>
+  <url><loc>https://dr-nita-patel.vercel.app/#about-doctor</loc><priority>0.9</priority></url>
+  <url><loc>https://dr-nita-patel.vercel.app/#services</loc><priority>0.9</priority></url>
+  <url><loc>https://dr-nita-patel.vercel.app/#medical-dermatology</loc><priority>0.8</priority></url>
+  <url><loc>https://dr-nita-patel.vercel.app/#cosmetic-dermatology</loc><priority>0.8</priority></url>
+  <url><loc>https://dr-nita-patel.vercel.app/#laser-treatments</loc><priority>0.8</priority></url>
+  <url><loc>https://dr-nita-patel.vercel.app/#skin-health</loc><priority>0.8</priority></url>
+  <url><loc>https://dr-nita-patel.vercel.app/#technology</loc><priority>0.8</priority></url>
+  <url><loc>https://dr-nita-patel.vercel.app/#booking</loc><priority>0.9</priority></url>
+  <url><loc>https://dr-nita-patel.vercel.app/#contact</loc><priority>0.8</priority></url>
+  <url><loc>https://dr-nita-patel.vercel.app/#location</loc><priority>0.8</priority></url>
+</urlset>

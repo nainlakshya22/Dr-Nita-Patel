@@ -1,7 +1,8 @@
 /**
- * NITA AI PATIENT CONCIERGE & VOICE ENGINE
- * Connects to Backend /api/ai-chat + Real Web Speech & Web Audio APIs
- * Advance Dermatology & Laser Medical Center — Dr. Nita Patel, MD
+ * NITA AI — CLINIC INFORMATION ASSISTANT
+ * Integrates with /api/ai-chat when configured, and provides a clearly disclosed
+ * interactive demonstration backed exclusively by verified drpatellaser.com facts.
+ * Strict Clinical Guardrails: Non-diagnostic, non-prescribing, emergency intercept.
  */
 
 (function () {
@@ -9,260 +10,189 @@
 
   const NitaState = window.NitaState = {
     isOpen: false,
-    isVoiceMode: false,
-    isListening: false,
-    isSpeaking: false,
-    soundEnabled: true,
     isSending: false,
-    recognition: null,
-    synth: window.speechSynthesis || null,
-    audioCtx: null,
-    analyser: null,
-    micStream: null,
-    canvasAnimId: null,
     history: []
   };
 
   function escapeHtml(str) {
     const div = document.createElement('div');
-    div.textContent = str;
+    div.textContent = str == null ? '' : String(str);
     return div.innerHTML;
   }
 
-  function initSpeechRecognition() {
-    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!SpeechRecognition) return;
-
-    const rec = new SpeechRecognition();
-    rec.lang = 'en-US';
-    rec.interimResults = false;
-    rec.maxAlternatives = 1;
-
-    rec.onstart = function () {
-      NitaState.isListening = true;
-      updateVoiceUI();
-    };
-
-    rec.onresult = function (event) {
-      const transcript = event.results[0][0].transcript;
-      const statusEl = document.getElementById('voice-status-text');
-      if (statusEl) statusEl.innerText = `Heard: "${transcript}"`;
-      sendUserMessage(transcript);
-    };
-
-    rec.onerror = function (event) {
-      NitaState.isListening = false;
-      stopMicStream();
-      updateVoiceUI();
-      const statusEl = document.getElementById('voice-status-text');
-      if (statusEl) {
-        if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
-          statusEl.innerText = 'Microphone permission was denied. Please use text input below.';
-        } else {
-          statusEl.innerText = `Voice recognition error (${event.error}). Please try again or type below.`;
-        }
-      }
-    };
-
-    rec.onend = function () {
-      NitaState.isListening = false;
-      stopMicStream();
-      updateVoiceUI();
-    };
-
-    NitaState.recognition = rec;
+  function normalizeVerifiedClinicText(text) {
+    if (!text) return '';
+    return String(text)
+      .replace(/\(310\)\s*822-1200/g, '(310) 577-7544')
+      .replace(/4640 Admiralty Way,\s*Suite\s*500/gi, '4560 Admiralty Way, Suite 101')
+      .replace(/concierge@drpatellaser\.com/gi, 'info@drpatellaser.com');
   }
 
-  async function startMicAnalyser() {
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return;
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      NitaState.micStream = stream;
-      const AudioCtx = window.AudioContext || window.webkitAudioContext;
-      if (AudioCtx) {
-        const ctx = new AudioCtx();
-        const src = ctx.createMediaStreamSource(stream);
-        const analyser = ctx.createAnalyser();
-        analyser.fftSize = 64;
-        src.connect(analyser);
-        NitaState.audioCtx = ctx;
-        NitaState.analyser = analyser;
-        if (NitaState.startWaveLoop) NitaState.startWaveLoop();
-      }
-    } catch (err) {
-      const statusEl = document.getElementById('voice-status-text');
-      if (statusEl) {
-        statusEl.innerText = 'Microphone access is blocked or unavailable. Please type your question below.';
-      }
-    }
-  }
+  function localClinicAssistantReply(query) {
+    const q = query.toLowerCase();
+    const brand = window.CLINIC_DATA.brand;
 
-  function stopMicStream() {
-    if (NitaState.micStream) {
-      NitaState.micStream.getTracks().forEach(t => t.stop());
-      NitaState.micStream = null;
+    // 1. Emergency Intercept
+    if (/chest pain|can't breathe|cannot breathe|bleeding severely|anaphylaxis|emergency/.test(q)) {
+      return {
+        text: 'If you are experiencing acute severe symptoms, trouble breathing, chest pain, or uncontrolled bleeding, please dial 911 or go to the nearest emergency room immediately.',
+        action: null
+      };
     }
-    if (NitaState.audioCtx) {
-      try { NitaState.audioCtx.close(); } catch (e) {}
-      NitaState.audioCtx = null;
-      NitaState.analyser = null;
-    }
-  }
 
-  function speakResponse(text) {
-    if (!NitaState.synth || !NitaState.soundEnabled) return;
-    try {
-      NitaState.synth.cancel();
-      const utter = new SpeechSynthesisUtterance(text);
-      utter.rate = 0.98;
-      utter.pitch = 1.02;
-      utter.onstart = function () {
-        NitaState.isSpeaking = true;
-        updateVoiceUI();
+    // 2. Strict Non-Diagnostic / Non-Prescribing Guardrail
+    if (/diagnose|what is this rash|is this cancer|melanoma on my|prescribe|dosage|medication for me|cure|guarantee/.test(q)) {
+      return {
+        text: 'I am an automated clinic information demonstration and cannot diagnose skin conditions, interpret symptoms, prescribe medication, or predict treatment outcomes. Please schedule an in-person clinical evaluation with Dr. Nita Patel, MD or call (310) 577-7544.',
+        action: { text: 'Request Clinical Evaluation', href: '#booking' }
       };
-      utter.onend = function () {
-        NitaState.isSpeaking = false;
-        updateVoiceUI();
-      };
-      utter.onerror = function () {
-        NitaState.isSpeaking = false;
-        updateVoiceUI();
-      };
-      NitaState.synth.speak(utter);
-    } catch (err) {
-      console.warn('Speech synthesis error:', err);
     }
+
+    // 3. Location, Hours, Contact
+    if (/where|address|location|hours|open|phone|call|email|parking|directions/.test(q)) {
+      return {
+        text: `Advance Dermatology & Laser Medical Center is located at ${brand.addressLine1}, ${brand.addressLine2}.\n\nOffice Hours:\n• Monday: 8:30 AM – 12:00 PM\n• Tuesday – Friday: 8:30 AM – 5:00 PM\n• Saturday & Sunday: Closed\n\nPhone: ${brand.phone} · Email: ${brand.email}`,
+        action: { text: 'View Location & Directions', href: '#location' }
+      };
+    }
+
+    // 4. Doctor / Credentials / NP
+    if (/doctor|nita|patel|education|ucla|board|credential|sarah|storniolo|who/.test(q)) {
+      return {
+        text: 'Dr. Nita Patel, MD is a Diplomate of the American Board of Dermatology, Fellow of the AAD and ASDS, and Member of ASLMS. She graduated Magna Cum Laude from UC Irvine (1987), earned her MD from the David Geffen School of Medicine at UCLA (1991), and completed dermatology residency at UCLA and VA West Los Angeles Medical Centers (1995). Sarah Storniolo, NP also practices at the clinic (appointments via 310-577-7544).',
+        action: { text: 'Read Dr. Patel’s Profile', href: '#about-doctor' }
+      };
+    }
+
+    // 5. Laser Services
+    if (/laser|picosure|regenlite|ktp|aurora|sculpsure|hair removal|srt|radiation/.test(q)) {
+      return {
+        text: 'Verified laser and energy treatments at Advance Dermatology include Cynosure PicoSure® (Focus™ Lens Array), REGENLITE® non-ablative laser, Aurora KTP vascular laser, SculpSure® non-invasive body contouring (1060nm), Laser Hair Removal, and Image-Guided Superficial Radiotherapy (SRT) for select non-melanoma skin cancers.',
+        action: { text: 'Explore Laser Dermatology', href: '#laser-treatments' }
+      };
+    }
+
+    // 6. Cosmetic Services
+    if (/botox|juvederm|filler|kybella|peel|cosmetic|wrinkle|age spot|melasma/.test(q)) {
+      return {
+        text: 'Cosmetic dermatology offerings include BOTOX® Cosmetic, JUVÉDERM® XC injectable gel, Kybella®, chemical peels, and treatments for wrinkles, age spots, melasma, and spider veins. Candidacy is reviewed in person during your consultation.',
+        action: { text: 'View Cosmetic Dermatology', href: '#cosmetic-dermatology' }
+      };
+    }
+
+    // 7. Medical & Skin Cancer
+    if (/medical|acne|eczema|psoriasis|rosacea|skin cancer|mole|screening|dermtech|biopsy|rash/.test(q)) {
+      return {
+        text: 'Medical dermatology care covers skin cancer screenings, DermTech genomic testing, biopsies, acne, eczema, psoriasis, rosacea, actinic keratosis, moles, rashes, keloids, hyperhidrosis, and spider veins.',
+        action: { text: 'View Medical Dermatology', href: '#medical-dermatology' }
+      };
+    }
+
+    // 8. Preparation & Appointments
+    if (/prep|prepare|before|bring|appointment|book|schedule/.test(q)) {
+      return {
+        text: 'For an appointment, bring photo ID, your insurance card (for medical visits), and a list of medications and skincare products. Before laser visits, avoid sun exposure and self-tanners for 2 weeks and pause active retinoids 5–7 days prior unless instructed otherwise. You can submit an inquiry online or call (310) 577-7544.',
+        action: { text: 'Request Consultation', href: '#booking' }
+      };
+    }
+
+    return {
+      text: 'I can share general information about Advance Dermatology’s verified Medical, Cosmetic, and Laser services, Dr. Nita Patel’s credentials, Marina Del Rey office hours, patient preparation, and appointment requests. Note: This is an informational demonstration assistant, not a medical consultation.',
+      action: { text: 'Explore All Services', href: '#services' }
+    };
   }
 
   function injectNitaUI() {
     const btn = document.createElement('button');
     btn.id = 'nita-float-btn';
-    btn.className = 'nita-widget-btn';
-    btn.setAttribute('aria-label', 'Open NITA AI Assistant');
+    btn.type = 'button';
+    btn.className = 'nita-launcher';
+    btn.setAttribute('aria-label', 'Open NITA AI Clinic Information Assistant');
     btn.innerHTML = `
-      <div class="nita-avatar-pulse"></div>
-      <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>
-      <span>NITA AI Concierge</span>
+      <span class="nita-status-dot" aria-hidden="true"></span>
+      <span>NITA AI<span class="nita-launcher-suffix"> Concierge</span></span>
     `;
     btn.onclick = toggleNitaChat;
     document.body.appendChild(btn);
 
-    const modal = document.createElement('div');
-    modal.id = 'nita-modal';
-    modal.className = 'nita-chat-modal';
-    modal.setAttribute('role', 'dialog');
-    modal.setAttribute('aria-label', 'NITA AI Clinical Concierge');
-    modal.innerHTML = `
-      <div class="nita-chat-header">
-        <div style="display: flex; align-items: center; gap: 10px;">
-          <div style="width: 32px; height: 32px; border-radius: 50%; background: var(--gold-500); color: var(--navy-900); display: flex; align-items: center; justify-content: center; font-weight: bold; font-size: 0.8rem;">
-            NA
-          </div>
-          <div>
-            <strong style="display: block; font-size: 0.95rem;">NITA AI Assistant</strong>
-            <span style="font-size: 0.72rem; color: #CBD5E1;">Clinical Navigation &bull; Non-Diagnostic</span>
-          </div>
+    const drawer = document.createElement('div');
+    drawer.id = 'nita-modal';
+    drawer.className = 'nita-drawer';
+    drawer.setAttribute('role', 'dialog');
+    drawer.setAttribute('aria-label', 'NITA AI Clinic Assistant');
+    drawer.innerHTML = `
+      <div class="nita-drawer-head">
+        <div>
+          <strong style="display:block; font-size:0.95rem; font-family:var(--font-serif); letter-spacing:0.02em;">NITA AI · Clinic Assistant</strong>
+          <span style="font-family:var(--font-mono); font-size:0.65rem; color:#A9B1BC; text-transform:uppercase; letter-spacing:0.06em;">Informational Demo · Non-Diagnostic</span>
         </div>
-        <div style="display: flex; align-items: center; gap: 6px;">
-          <button id="nita-reset-btn" title="Clear Conversation" style="background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.2); border-radius: 999px; padding: 4px 10px; font-size: 0.7rem; color: #E2E8F0; cursor: pointer;">Clear</button>
-          <button id="nita-voice-toggle-btn" title="Toggle Voice Assistant Mode" style="background: none; border: 1px solid rgba(255,255,255,0.25); border-radius: 50%; width: 32px; height: 32px; color: var(--gold-400); display: flex; align-items: center; justify-content: center; cursor: pointer;">
-            <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"></path><path d="M19 10v2a7 7 0 0 1-14 0v-2"></path><line x1="12" y1="19" x2="12" y2="23"></line><line x1="8" y1="23" x2="16" y2="23"></line></svg>
-          </button>
-          <button id="nita-close-btn" title="Close" style="background: none; border: none; color: #CBD5E1; font-size: 1.25rem; cursor: pointer; padding: 4px;">&times;</button>
+        <div style="display:flex; gap:8px; align-items:center;">
+          <button type="button" id="nita-reset-btn" style="background:rgba(255,255,255,0.1); border:1px solid rgba(255,255,255,0.2); color:#FAF8F4; font-size:0.72rem; padding:4px 10px; border-radius:4px; cursor:pointer;">Clear</button>
+          <button type="button" id="nita-close-btn" aria-label="Close Assistant" style="background:none; border:none; color:#FAF8F4; font-size:1.4rem; line-height:1; cursor:pointer; padding:2px 6px;">&times;</button>
         </div>
       </div>
 
-      <div id="nita-voice-pane" style="display: none; background: #0B1521; padding: 20px 16px; text-align: center; color: #FFF; border-bottom: 1px solid rgba(197,168,128,0.25);">
-        <span class="badge badge-gold" style="margin-bottom: 8px;">Voice Interface</span>
-        <h4 style="color: #FFF; font-size: 1.05rem; margin-bottom: 6px;">Voice Input (Web Speech API)</h4>
-        <p style="font-size: 0.78rem; color: #94A3B8; margin-bottom: 12px;" id="voice-status-text">Tap the microphone to grant permission and speak...</p>
-        <canvas id="voice-canvas" width="280" height="54" style="margin: 0 auto; display: block; border-radius: 8px; background: rgba(255,255,255,0.04);"></canvas>
-        <div style="display: flex; justify-content: center; gap: 10px; align-items: center; margin-top: 12px; flex-wrap: wrap;">
-          <button id="mic-trigger-btn" class="mic-active-btn" style="width: 48px; height: 48px;" aria-label="Start Voice Input">
-            <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"></path><path d="M19 10v2a7 7 0 0 1-14 0v-2"></path></svg>
-          </button>
-          <button id="stop-speech-btn" style="background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.2); color: #FFF; border-radius: var(--radius-full); padding: 6px 12px; font-size: 0.74rem; cursor: pointer;">
-            Stop Speaking
-          </button>
-          <button id="mute-voice-btn" style="background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.2); color: #FFF; border-radius: var(--radius-full); padding: 6px 12px; font-size: 0.74rem; cursor: pointer;">
-            Mute Voice
-          </button>
-        </div>
-      </div>
-
-      <div class="nita-chat-body" id="nita-chat-messages">
+      <div class="nita-drawer-body" id="nita-chat-messages">
         <div class="nita-msg nita-msg-bot" id="nita-welcome-msg">
-          <strong>Welcome to Advance Dermatology.</strong><br />
-          I can assist with verified clinic services, consultation logistics, and website navigation.
+          <strong>Advance Dermatology Information Assistant</strong><br />
+          Ask about verified clinic services, Dr. Nita Patel's background, preparation guidelines, or Marina Del Rey hours.
           <div class="nita-quick-pills">
-            <button class="quick-pill" onclick="window.sendNitaQuestion('What services does this clinic offer?')">Clinic Services</button>
-            <button class="quick-pill" onclick="window.sendNitaQuestion('Help me explore laser treatments')">Laser Care</button>
-            <button class="quick-pill" onclick="window.sendNitaQuestion('How do I schedule a consultation?')">Book Consult</button>
-            <button class="quick-pill" onclick="window.sendNitaQuestion('Where is the clinic located?')">Location &amp; Hours</button>
+            <button type="button" class="quick-pill" onclick="window.sendNitaQuestion('What laser treatments do you offer?')">Laser Platforms</button>
+            <button type="button" class="quick-pill" onclick="window.sendNitaQuestion('Where are you located and what are your hours?')">Location &amp; Hours</button>
+            <button type="button" class="quick-pill" onclick="window.sendNitaQuestion('How do I prepare for a skin exam or laser visit?')">Visit Prep</button>
+            <button type="button" class="quick-pill" onclick="window.sendNitaQuestion('Tell me about Dr. Nita Patel')">Dr. Patel</button>
           </div>
         </div>
       </div>
 
-      <div style="background: #F1F5F9; padding: 6px 14px; font-size: 0.68rem; color: var(--text-muted); border-top: 1px solid var(--border-light); text-align: center;">
-        Informational assistant &bull; Cannot diagnose, prescribe, or replace Dr. Nita Patel. Do not submit sensitive health details.
+      <div style="background:var(--bg-ice); padding:7px 14px; font-size:0.7rem; color:var(--ink-muted); border-top:1px solid var(--hairline); text-align:center;">
+        Does not diagnose, prescribe, or replace a medical consultation. Call (310) 577-7544 for clinical care.
       </div>
 
-      <div class="nita-chat-footer">
-        <input type="text" id="nita-chat-input" class="nita-input" maxlength="600" placeholder="Ask about clinic services, hours, or navigation..." />
-        <button id="nita-send-btn" class="btn btn-primary btn-sm" style="border-radius: var(--radius-full); width: 40px; height: 40px; padding: 0;" aria-label="Send message">
-          <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><line x1="22" y1="2" x2="11" y2="13"></line><polygon points="22 2 15 22 11 13 2 9 22 2"></polygon></svg>
-        </button>
+      <div class="nita-drawer-foot">
+        <label for="nita-chat-input" class="skip-to-content">Ask clinic question</label>
+        <input type="text" id="nita-chat-input" class="form-input" maxlength="500" placeholder="Ask about services, hours, or prep..." style="padding:10px 12px;" />
+        <button type="button" id="nita-send-btn" class="btn btn-primary btn-sm" aria-label="Send message">Send</button>
       </div>
     `;
-
-    document.body.appendChild(modal);
+    document.body.appendChild(drawer);
 
     document.getElementById('nita-close-btn').onclick = toggleNitaChat;
     document.getElementById('nita-reset-btn').onclick = resetNitaConversation;
-    document.getElementById('nita-voice-toggle-btn').onclick = toggleVoiceMode;
-    document.getElementById('mic-trigger-btn').onclick = triggerMicrophone;
-    document.getElementById('stop-speech-btn').onclick = stopVoicePlayback;
-    document.getElementById('mute-voice-btn').onclick = toggleMuteSpeech;
 
     const input = document.getElementById('nita-chat-input');
     const sendBtn = document.getElementById('nita-send-btn');
 
-    sendBtn.onclick = function () {
+    sendBtn.onclick = () => {
       if (input.value.trim() && !NitaState.isSending) {
         sendUserMessage(input.value.trim());
         input.value = '';
       }
     };
-
-    input.onkeydown = function (e) {
+    input.onkeydown = (e) => {
       if (e.key === 'Enter' && input.value.trim() && !NitaState.isSending) {
         sendUserMessage(input.value.trim());
         input.value = '';
       }
     };
-
-    initSpeechRecognition();
-    initVisualizerCanvas();
   }
 
   function toggleNitaChat() {
     const modal = document.getElementById('nita-modal');
+    if (!modal) return;
     NitaState.isOpen = !NitaState.isOpen;
+    modal.classList.toggle('open', NitaState.isOpen);
+    window.dispatchEvent(new Event('scroll'));
     if (NitaState.isOpen) {
-      modal.classList.add('open');
-      document.getElementById('nita-chat-input').focus();
-      if (NitaState.isVoiceMode && NitaState.startWaveLoop) NitaState.startWaveLoop();
-    } else {
-      modal.classList.remove('open');
-      stopVoicePlayback();
-      stopMicStream();
+      const input = document.getElementById('nita-chat-input');
+      if (input) input.focus();
     }
   }
 
   window.launchNitaAssistant = function (initialQuestion) {
     if (!NitaState.isOpen) toggleNitaChat();
     if (initialQuestion) {
-      setTimeout(() => sendUserMessage(initialQuestion), 200);
+      setTimeout(() => sendUserMessage(initialQuestion), 180);
     }
   };
 
@@ -283,91 +213,69 @@
     uMsg.innerText = text;
     chatBody.appendChild(uMsg);
     chatBody.scrollTop = chatBody.scrollHeight;
-
-    NitaState.history.push({ sender: 'user', text: text });
+    NitaState.history.push({ sender: 'user', text });
 
     const typing = document.createElement('div');
     typing.className = 'nita-msg nita-msg-bot';
-    typing.id = 'nita-typing';
-    typing.innerHTML = '<div style="display:flex;align-items:center;gap:8px;"><div class="typing-dots"><span></span><span></span><span></span></div><span style="color:var(--text-muted);font-size:0.8rem;">Connecting to NITA AI...</span></div>';
+    typing.innerHTML = '<span style="font-size:0.8rem; color:var(--ink-muted);">Reviewing verified clinic information...</span>';
     chatBody.appendChild(typing);
     chatBody.scrollTop = chatBody.scrollHeight;
+
+    let replyText = '';
+    let action = null;
+    let demoBadge = false;
 
     try {
       const resp = await fetch('/api/ai-chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          query: text,
-          history: NitaState.history.slice(-6)
-        })
+        body: JSON.stringify({ query: text, history: NitaState.history.slice(-6) })
       });
-
-      const data = await resp.json();
-      typing.remove();
-
-      const bMsg = document.createElement('div');
-      bMsg.className = 'nita-msg nita-msg-bot';
-
-      if (!resp.ok) {
-        bMsg.innerHTML = `<div style="color:#991B1B;">${escapeHtml(data.error || 'Unable to process request right now.')}</div>`;
-      } else if (data.configured === false) {
-        // Honest unconfigured state — never pretend static text is real AI
-        bMsg.innerHTML = `
-          <div>
-            <strong>Live AI Not Yet Configured</strong><br />
-            <span style="font-size:0.84rem; color:var(--text-secondary);">
-              Real-time AI responses require configuring <code>GEMINI_API_KEY</code> or <code>OPENAI_API_KEY</code> on the server.
-              Meanwhile, you can call the clinic directly at <strong>(310) 822-1200</strong> or jump directly to the relevant section:
-            </span>
-          </div>
-          ${data.action ? `
-            <div style="margin-top: 10px;">
-              <a href="${data.action.href}" class="btn btn-sm btn-gold" onclick="document.getElementById('nita-modal').classList.remove('open'); NitaState.isOpen=false;">
-                ${escapeHtml(data.action.text)} &rarr;
-              </a>
-            </div>
-          ` : `
-            <div style="margin-top: 10px; display:flex; gap:6px; flex-wrap:wrap;">
-              <a href="#services" class="btn btn-sm btn-secondary" onclick="document.getElementById('nita-modal').classList.remove('open'); NitaState.isOpen=false;">Services</a>
-              <a href="#booking" class="btn btn-sm btn-gold" onclick="document.getElementById('nita-modal').classList.remove('open'); NitaState.isOpen=false;">Request Visit</a>
-            </div>
-          `}
-        `;
-      } else {
-        const replyText = data.response || '';
-        bMsg.innerHTML = `
-          <div>${escapeHtml(replyText).replace(/\n/g, '<br />')}</div>
-          ${data.action ? `
-            <div style="margin-top: 10px;">
-              <a href="${data.action.href}" class="btn btn-sm btn-gold" onclick="document.getElementById('nita-modal').classList.remove('open'); NitaState.isOpen=false;">
-                ${escapeHtml(data.action.text)} &rarr;
-              </a>
-            </div>
-          ` : ''}
-        `;
-        NitaState.history.push({ sender: 'nita', text: replyText });
-        if (NitaState.isVoiceMode && replyText) {
-          speakResponse(replyText);
-        }
+      const contentType = resp.headers.get('content-type') || '';
+      if (!resp.ok || !contentType.includes('application/json')) {
+        throw new Error('Static fallback');
       }
-
-      chatBody.appendChild(bMsg);
-      chatBody.scrollTop = chatBody.scrollHeight;
+      const data = await resp.json();
+      if (data.configured === false) {
+        const local = localClinicAssistantReply(text);
+        replyText = local.text;
+        action = local.action;
+        demoBadge = true;
+      } else {
+        replyText = normalizeVerifiedClinicText(data.response || '');
+        action = data.action || null;
+      }
     } catch (err) {
-      typing.remove();
-      const errMsg = document.createElement('div');
-      errMsg.className = 'nita-msg nita-msg-bot';
-      errMsg.innerHTML = '<div style="color:#991B1B;">Could not reach the backend AI endpoint. Please ensure the clinic server is running or call (310) 822-1200.</div>';
-      chatBody.appendChild(errMsg);
-    } finally {
-      NitaState.isSending = false;
-      if (sendBtn) sendBtn.disabled = false;
+      const local = localClinicAssistantReply(text);
+      replyText = local.text;
+      action = local.action;
+      demoBadge = true;
     }
+
+    typing.remove();
+
+    const bMsg = document.createElement('div');
+    bMsg.className = 'nita-msg nita-msg-bot';
+    bMsg.innerHTML = `
+      ${demoBadge ? '<span style="display:block; font-family:var(--font-mono); font-size:0.65rem; text-transform:uppercase; color:var(--teal); margin-bottom:5px;">Interactive Demo · Verified Clinic Info</span>' : ''}
+      <div>${escapeHtml(replyText).replace(/\n/g, '<br />')}</div>
+      ${action ? `
+        <div style="margin-top:10px;">
+          <a href="${action.href}" class="btn btn-sm btn-primary" onclick="document.getElementById('nita-modal').classList.remove('open'); NitaState.isOpen=false;">
+            ${escapeHtml(action.text)} &rarr;
+          </a>
+        </div>
+      ` : ''}
+    `;
+    chatBody.appendChild(bMsg);
+    chatBody.scrollTop = chatBody.scrollHeight;
+    NitaState.history.push({ sender: 'nita', text: replyText });
+
+    NitaState.isSending = false;
+    if (sendBtn) sendBtn.disabled = false;
   }
 
   function resetNitaConversation() {
-    stopVoicePlayback();
     NitaState.history = [];
     const chatBody = document.getElementById('nita-chat-messages');
     const welcome = document.getElementById('nita-welcome-msg');
@@ -378,115 +286,15 @@
     }
   }
 
-  function toggleVoiceMode() {
-    NitaState.isVoiceMode = !NitaState.isVoiceMode;
-    const pane = document.getElementById('nita-voice-pane');
-    pane.style.display = NitaState.isVoiceMode ? 'block' : 'none';
-    const statusEl = document.getElementById('voice-status-text');
-
-    if (NitaState.isVoiceMode) {
-      if (!NitaState.recognition) {
-        statusEl.innerText = 'Speech recognition is not supported by this browser. Please type your question below.';
-      } else {
-        statusEl.innerText = 'Voice assistant ready. Tap the microphone to speak.';
-      }
-      if (NitaState.startWaveLoop) NitaState.startWaveLoop();
-    } else {
-      stopVoicePlayback();
-      stopMicStream();
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && NitaState.isOpen) {
+      toggleNitaChat();
     }
-  }
-
-  function triggerMicrophone() {
-    const statusEl = document.getElementById('voice-status-text');
-    if (!NitaState.recognition) {
-      if (statusEl) statusEl.innerText = 'Speech recognition is unsupported in this browser. Please use text chat below.';
-      return;
-    }
-    try {
-      startMicAnalyser();
-      NitaState.recognition.start();
-      if (statusEl) statusEl.innerText = 'Listening... Speak clearly now.';
-    } catch (e) {
-      if (statusEl) statusEl.innerText = 'Microphone busy or unavailable. Please try again.';
-    }
-  }
-
-  function stopVoicePlayback() {
-    if (NitaState.synth) {
-      NitaState.synth.cancel();
-      NitaState.isSpeaking = false;
-      updateVoiceUI();
-    }
-  }
-
-  function toggleMuteSpeech() {
-    NitaState.soundEnabled = !NitaState.soundEnabled;
-    if (!NitaState.soundEnabled) stopVoicePlayback();
-    const btn = document.getElementById('mute-voice-btn');
-    if (btn) btn.innerText = NitaState.soundEnabled ? 'Mute Voice' : 'Unmute Voice';
-  }
-
-  function updateVoiceUI() {
-    const statusText = document.getElementById('voice-status-text');
-    const micBtn = document.getElementById('mic-trigger-btn');
-    if (!statusText || !micBtn) return;
-
-    if (NitaState.isListening) {
-      statusText.innerText = 'Listening to microphone...';
-      micBtn.style.background = '#10B981';
-    } else if (NitaState.isSpeaking) {
-      statusText.innerText = 'Speaking response...';
-      micBtn.style.background = 'var(--gold-500)';
-    } else {
-      micBtn.style.background = 'var(--gold-500)';
-    }
-  }
-
-  // Real Live Microphone Waveform Visualizer (draws zero fake waves when mic is inactive)
-  function initVisualizerCanvas() {
-    const canvas = document.getElementById('voice-canvas');
-    if (!canvas) return;
-    const ctx = canvas.getContext('2d');
-
-    function renderWave() {
-      if (!NitaState.isOpen || !NitaState.isVoiceMode) {
-        NitaState.canvasAnimId = null;
-        return;
-      }
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
-
-      if (NitaState.analyser && NitaState.isListening) {
-        const dataArray = new Uint8Array(NitaState.analyser.frequencyBinCount);
-        NitaState.analyser.getByteFrequencyData(dataArray);
-        const barW = canvas.width / dataArray.length;
-        ctx.fillStyle = '#10B981';
-        for (let i = 0; i < dataArray.length; i++) {
-          const h = Math.max(2, (dataArray[i] / 255) * (canvas.height - 8));
-          ctx.fillRect(i * barW, (canvas.height - h) / 2, Math.max(2, barW - 2), h);
-        }
-      } else {
-        // Flat baseline line when not actively capturing microphone audio
-        ctx.beginPath();
-        ctx.lineWidth = 1.5;
-        ctx.strokeStyle = '#475569';
-        ctx.moveTo(0, canvas.height / 2);
-        ctx.lineTo(canvas.width, canvas.height / 2);
-        ctx.stroke();
-      }
-
-      NitaState.canvasAnimId = requestAnimationFrame(renderWave);
-    }
-
-    NitaState.startWaveLoop = function () {
-      if (!NitaState.canvasAnimId) renderWave();
-    };
-  }
+  });
 
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', injectNitaUI);
   } else {
     injectNitaUI();
   }
-
 })();
